@@ -41,5 +41,13 @@ cd web && npm test
 - `analysis/piano_coach/` is the Python side: stem separation (Demucs), note detection (Transkun),
   cleanup, hand assignment, section detection and the local server.
 - `web/src/` is the app: the library, the highway, the fix editor and the audio engine.
+- `web/scripts/piano.mjs` copies the piano sounds for the note tones into the app. It runs
+  with every build.
 - `songs/` holds the files you add. `library/` holds one folder per analyzed song, including
   your corrections (`edits.json`), which are kept apart from the automatic notes.
+
+## Credits
+
+The note tones are recordings of a real piano: the Salamander Grand Piano V3 by Alexander Holm,
+used under the [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) license. They come from
+the `@audio-samples/piano-mp3-velocity8` npm package.

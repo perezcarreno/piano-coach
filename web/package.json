@@ -4,11 +4,13 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "piano": "node scripts/piano.mjs",
+    "dev": "npm run piano && vite",
+    "build": "npm run piano && tsc --noEmit && vite build",
     "test": "vitest run"
   },
   "dependencies": {
+    "@audio-samples/piano-mp3-velocity8": "^1.0.5",
     "@fontsource-variable/instrument-sans": "^5.3.1",
     "@fontsource/dm-mono": "^5.3.1",
     "three": "^0.187.0"

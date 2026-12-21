@@ -1,11 +1,12 @@
 import { api } from '../api';
 import type { Note } from '../types';
 import { type Loop, positionAfter } from './clock';
-import { renderTones } from './tones';
+import { loadVoices } from './piano';
+import { type Voice, renderTones } from './tones';
 
 export type Track = 'band' | 'piano' | 'tones';
 
-const TONE_RATE = 22050;
+const TONE_RATE = 32000;
 
 /**
  * Plays one song. The recording arrives as four channels (band left and right, piano left and
@@ -22,6 +23,8 @@ export class Engine {
 
   private recording: AudioBuffer | null = null;
   private tones: AudioBuffer | null = null;
+  private notes: Note[] = [];
+  private voices: Voice[] = []; // the recorded piano keys, once they have loaded
   private sources: AudioBufferSourceNode[] = [];
   private startedAt = 0;
   private offset = 0;
@@ -41,6 +44,13 @@ export class Engine {
     band.connect(this.levels.band);
     piano.connect(this.levels.piano);
     for (const level of Object.values(this.levels)) level.connect(context.destination);
+    void loadVoices(TONE_RATE).then(
+      (voices) => {
+        this.voices = voices;
+        if (this.recording) this.setNotes(this.notes);
+      },
+      (problem) => console.warn('Note tones are off:', problem),
+    );
   }
 
   /** Loads the recording at a speed (percent). Keeps the position; playback resumes if it was on. */
@@ -56,9 +66,10 @@ export class Engine {
     if (wasPlaying) this.play();
   }
 
-  /** Rebuilds the tone track from the notes, for the current speed. */
+  /** Rebuilds the tone track from the notes, for the current speed. It stays silent until the piano sounds have loaded. */
   setNotes(notes: Note[]): void {
-    const samples = renderTones(notes, this.duration, this.speed / 100, TONE_RATE);
+    this.notes = notes;
+    const samples = renderTones(notes, this.duration, this.speed / 100, TONE_RATE, this.voices);
     const buffer = this.context.createBuffer(1, samples.length, TONE_RATE);
     buffer.copyToChannel(samples as Float32Array<ArrayBuffer>, 0);
     this.tones = buffer;
