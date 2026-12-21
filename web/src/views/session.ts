@@ -137,10 +137,10 @@ export class Session {
     );
   }
 
-  /** Says which color is which hand. */
+  /** Says which color is which hand, and that a hollow note is a sharp or flat. */
   private buildLegend(): HTMLElement {
     const hand = (name: 'left' | 'right', text: string) => el('span', { class: 'hand', style: `--hand:${HAND_COLORS[name]}` }, text);
-    return el('div', { class: 'hands' }, hand('left', 'Left hand'), hand('right', 'Right hand'));
+    return el('div', { class: 'hands' }, hand('left', 'Left hand'), hand('right', 'Right hand'), el('span', { class: 'hand sharp' }, 'Sharps and flats'));
   }
 
   private buildBottom(): HTMLElement {

@@ -480,6 +480,12 @@ a.song-main:hover h2 {
   background: var(--hand);
 }
 
+/* A sharp or flat is drawn hollow on the highway, in either hand's color */
+.hand.sharp::before {
+  background: transparent;
+  border: 2px solid var(--dust);
+}
+
 @media (max-width: 760px) {
   .hands {
     display: none;

@@ -4,7 +4,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { HAND_COLORS, INK } from '../theme';
+import { HAND_COLORS, INK, PAPER } from '../theme';
 import type { Chart, Hand, Note } from '../types';
 import { KEY_LENGTH, Keyboard } from './keyboard';
 import { FULL, HOME, type KeyRange, LOWEST, edges, firstAtOrAfter, isBlack, keyCenter, longestNote, rangeNear } from './layout';
@@ -12,7 +12,7 @@ import { nameTexture, sparkTexture } from './textures';
 
 const SECONDS_AHEAD = 4.5; // how far into the song the highway shows
 const REACH = 2.6; // how far back the highway runs, as a share of the keyboard's width
-const BAR = { white: 0.8, black: 0.5, height: 0.24, blackHeight: 0.32, shortest: 0.35 };
+const BAR = { white: 0.8, black: 0.5, height: 0.24, blackHeight: 0.32, shortest: 0.35, rim: 0.085 };
 const BAR_GAP_SECONDS = 0.03; // trimmed off the end of a note, so a key played twice shows as two notes
 const LABEL = { white: 0.62, black: 0.44 };
 const KEY_RELEASE = 14; // how fast a key comes back up once its note ends
@@ -29,14 +29,15 @@ const BACKGROUND = new THREE.Color(INK);
 
 interface BarView {
   bar: THREE.Mesh;
+  core: THREE.Mesh; // the dark middle of a sharp or flat
   label: THREE.Mesh;
 }
 
 interface HandLook {
   color: THREE.Color;
-  white: THREE.MeshStandardMaterial;
-  black: THREE.MeshStandardMaterial;
+  bar: THREE.MeshStandardMaterial;
   lit: THREE.MeshStandardMaterial;
+  core: THREE.MeshBasicMaterial;
 }
 
 interface Flash {
@@ -193,9 +194,9 @@ export class Highway {
       new THREE.MeshStandardMaterial({ color: tint, emissive: color, emissiveIntensity: shine, roughness: 0.3, metalness: 0.05 });
     return {
       color,
-      white: solid(color.clone().multiplyScalar(0.85), 0.3),
-      black: solid(color.clone().multiplyScalar(0.45), 0.16), // a note for a black key is darker, like its key
+      bar: solid(color.clone().multiplyScalar(0.85), 0.3),
       lit: solid(color, 0.6),
+      core: new THREE.MeshBasicMaterial({ color: color.clone().multiplyScalar(0.1) }),
     };
   }
 
@@ -222,19 +223,21 @@ export class Highway {
 
   /** One more bar to draw a note with. Bars are reused, so a long song needs no more of them than a short one. */
   private grow(): BarView {
-    const bar = new THREE.Mesh(this.barShape, this.looks.right.white);
+    const bar = new THREE.Mesh(this.barShape, this.looks.right.bar);
+    const core = new THREE.Mesh(this.flat, this.looks.right.core);
     const label = new THREE.Mesh(this.flat, this.nameFor('C'));
-    this.scene.add(bar, label);
-    const view = { bar, label };
+    this.scene.add(bar, core, label);
+    const view = { bar, core, label };
     this.pool.push(view);
     return view;
   }
 
-  /** The print on top of a note. Notes with the same name share one. */
+  /** The print on top of a note: dark on a natural, light on the dark middle of a sharp. Notes with the same name share one. */
   private nameFor(name: string): THREE.MeshBasicMaterial {
     let material = this.names.get(name);
     if (!material) {
-      material = new THREE.MeshBasicMaterial({ map: nameTexture(name), color: INK, transparent: true, depthWrite: false, toneMapped: false });
+      const color = name.length > 1 ? PAPER : INK;
+      material = new THREE.MeshBasicMaterial({ map: nameTexture(name), color, transparent: true, depthWrite: false, toneMapped: false });
       this.names.set(name, material);
     }
     return material;
@@ -289,10 +292,13 @@ export class Highway {
       else this.expect(note, until, next);
       if (!jumped && note.t > this.last && until <= 0) this.flash(note);
     }
-    for (let spare = used; spare < this.pool.length; spare++) this.pool[spare].bar.visible = this.pool[spare].label.visible = false;
+    for (let spare = used; spare < this.pool.length; spare++) this.pool[spare].bar.visible = this.pool[spare].core.visible = this.pool[spare].label.visible = false;
   }
 
-  /** A note is a bar as long as it is held. Once it lands, its front stays at the keys while the rest runs out. */
+  /**
+   * A note is a bar as long as it is held. Once it lands, its front stays at the keys while the rest runs out.
+   * A natural is a solid bar. A sharp or flat is narrower and hollow: a bright rim around a dark middle.
+   */
   private placeBar(view: BarView, note: Note, until: number, left: number): void {
     const black = isBlack(note.pitch);
     const look = this.looks[note.hand];
@@ -304,9 +310,13 @@ export class Highway {
     const ends = Math.min(left - BAR_GAP_SECONDS, SECONDS_AHEAD);
     const length = Math.max(BAR.shortest, (ends - Math.max(until, 0)) * this.speed);
     view.bar.visible = true;
-    view.bar.material = sounding ? look.lit : black ? look.black : look.white;
+    view.bar.material = sounding ? look.lit : look.bar;
     view.bar.position.set(x, 0, z);
     view.bar.scale.set(width, height, length);
+    view.core.visible = black;
+    view.core.material = look.core;
+    view.core.position.set(x, height + 0.003, z - length / 2);
+    view.core.scale.set(width - BAR.rim * 2, 1, Math.max(0.02, length - BAR.rim * 2));
     const size = black ? LABEL.black : LABEL.white;
     view.label.visible = length > size + 0.2;
     view.label.material = this.nameFor(note.name);
