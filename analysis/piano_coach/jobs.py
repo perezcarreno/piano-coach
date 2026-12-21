@@ -3,10 +3,13 @@
 import queue
 import threading
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
-Analyzer = Callable[[Path, str, Callable[[str], None]], object]
+from piano_coach.progress import Progress
+
+Analyzer = Callable[[Path, str, Progress], object]
+WAITING = "Waiting for its turn"
 
 
 @dataclass
@@ -14,16 +17,19 @@ class Job:
     song_id: str
     title: str
     state: str = "queued"  # queued, working, failed
-    stage: str = "Waiting for its turn"
     error: str = ""
+    progress: Progress = field(default_factory=Progress)
 
     def public(self) -> dict:
+        """The song's place in the queue, with its step, how far along it is and how long is left."""
+        progress = self.progress.snapshot()
         return {
             "id": self.song_id,
             "title": self.title,
             "state": self.state,
-            "stage": self.stage,
             "error": self.error,
+            **progress,
+            "stage": progress["stage"] or WAITING,
         }
 
 
@@ -68,7 +74,7 @@ class Analysis:
             job, song = self._waiting.get()
             job.state = "working"
             try:
-                self._analyzer(song, job.title, lambda stage: setattr(job, "stage", stage))
+                self._analyzer(song, job.title, job.progress)
                 self.forget(job.song_id)
             except Exception as problem:  # the worker must survive any one song failing
                 job.state, job.error = "failed", str(problem) or type(problem).__name__

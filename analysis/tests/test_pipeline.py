@@ -29,3 +29,9 @@ def test_chart_notes_carry_a_name_a_hand_and_how_hard_they_were_struck():
         {"t": 1.0, "d": 0.5, "pitch": 36, "name": "C", "hand": "left", "velocity": 50},
         {"t": 1.0, "d": 0.5, "pitch": 66, "name": "F#", "hand": "right", "velocity": 90},
     ]
+
+
+def test_demucs_progress_bar_is_read_as_a_share_of_the_work():
+    assert pipeline.last_share(b"Separating track song.wav\n") is None
+    assert pipeline.last_share(b"\r  7%|#  | 5.8/81.9 [00:01<00:14]\r 45%|####  | 36.8/81.9 [00:04<00:05]") == 0.45
+    assert pipeline.last_share(b"\r100%|##########| 81.9/81.9 [00:09<00:00]") == 1.0

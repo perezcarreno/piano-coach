@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Note } from '../types';
-import { HOME, edges, firstAtOrAfter, isBlack, keyCenter, longestNote, rangeFor } from './layout';
+import { HOME, edges, firstAtOrAfter, isBlack, keyCenter, longestNote, pickedRange, rangeFor, rangeNear, whiteKeys } from './layout';
 
 const note = (t: number, pitch: number, d = 0.5): Note => ({ t, d, pitch, name: '', hand: 'right', velocity: 64 });
 
@@ -44,6 +44,45 @@ describe('rangeFor', () => {
 
   it('shows the middle of the keyboard for a song with no notes', () => {
     expect(rangeFor([])).toEqual(HOME);
+  });
+});
+
+describe('rangeNear', () => {
+  const song = [note(0, 60), note(10, 64), note(40, 30), note(41, 62), note(50, 64), note(100, 65)];
+
+  it('shows only the octaves in use around now', () => {
+    expect(rangeNear(song, 5, 0.5)).toEqual({ lo: 48, hi: 83 });
+  });
+
+  it('grows before lower or higher music arrives', () => {
+    expect(rangeNear(song, 14, 0.5)).toEqual({ lo: 48, hi: 83 });
+    expect(rangeNear(song, 21, 0.5)).toEqual({ lo: 24, hi: 71 });
+  });
+
+  it('shrinks again once that music is well behind', () => {
+    expect(rangeNear(song, 45, 0.5)).toEqual({ lo: 24, hi: 71 });
+    expect(rangeNear(song, 48, 0.5)).toEqual({ lo: 48, hi: 83 });
+  });
+
+  it('keeps room for a long note that is still held', () => {
+    expect(rangeNear([note(0, 30, 30), note(20, 60)], 25, 30)).toEqual({ lo: 24, hi: 71 });
+  });
+
+  it('has nothing to say when no note is near', () => {
+    expect(rangeNear(song, 70, 0.5)).toBeNull();
+  });
+});
+
+describe('a stretch of keyboard picked by hand', () => {
+  it('begins and ends on white keys', () => {
+    expect(whiteKeys().length).toBe(52);
+    expect(whiteKeys().some(isBlack)).toBe(false);
+  });
+
+  it('is put in order and is at least an octave long', () => {
+    expect(pickedRange(72, 48)).toEqual({ lo: 48, hi: 72 });
+    expect(pickedRange(60, 64)).toEqual({ lo: 60, hi: 72 });
+    expect(pickedRange(105, 108)).toEqual({ lo: 96, hi: 108 });
   });
 });
 

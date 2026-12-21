@@ -39,8 +39,13 @@ export interface Job {
   id: string;
   title: string;
   state: 'queued' | 'working' | 'failed';
-  stage: string;
+  stage: string; // what the analysis is doing now
   error: string;
+  step: number; // which step that is, from 1. 0 while the song waits for its turn
+  steps: number;
+  progress: number; // how far along the whole analysis is, from 0 to 1
+  remaining: number | null; // seconds left, once the song's length is known
+  slow: boolean; // the step is running well past its usual time
 }
 
 export interface Library {

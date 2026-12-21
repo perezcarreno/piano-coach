@@ -1,9 +1,9 @@
 import type { Loop } from '../audio/clock';
-import { BRASS, PAPER } from '../theme';
+import { VOLT, PAPER } from '../theme';
 import type { Chart, Note } from '../types';
 import { fitCanvas } from './dom';
 
-const SECTION_TINTS = ['#6b4a34', '#3f5f58', '#5c4a66', '#6a5a2e', '#4a5670', '#66413f'];
+const SECTION_TINTS = ['#4a2f7a', '#1f5a73', '#74306b', '#2f3f8f', '#1e6a62', '#6a2f4f'];
 const DRAG_PIXELS = 6;
 const BIN_SECONDS = 1;
 
@@ -59,10 +59,10 @@ export class SectionMap {
     this.drawDensity(pen, x, height);
     const range = this.draft() ?? loop;
     if (range) {
-      pen.fillStyle = 'rgba(10,8,7,0.66)'; // everything outside the loop goes dark
+      pen.fillStyle = 'rgba(5,4,12,0.7)'; // everything outside the loop goes dark
       pen.fillRect(0, 0, x(range.start), height);
       pen.fillRect(x(range.end), 0, width - x(range.end), height);
-      pen.fillStyle = BRASS;
+      pen.fillStyle = VOLT;
       pen.fillRect(x(range.start), 0, 3, height);
       pen.fillRect(x(range.end) - 3, 0, 3, height);
       pen.fillRect(x(range.start), 0, x(range.end) - x(range.start), 2);
@@ -80,14 +80,14 @@ export class SectionMap {
       const left = x(section.start);
       pen.fillStyle = SECTION_TINTS[kind % SECTION_TINTS.length];
       pen.fillRect(left + 1, 0, x(section.end) - left - 2, height);
-      pen.fillStyle = 'rgba(239,230,216,0.75)';
+      pen.fillStyle = 'rgba(233,236,255,0.75)';
       pen.fillText(section.label, left + 7, 5);
     }
   }
 
   private drawDensity(pen: CanvasRenderingContext2D, x: (seconds: number) => number, height: number): void {
     const busiest = Math.max(1, ...this.density);
-    pen.fillStyle = 'rgba(239,230,216,0.5)';
+    pen.fillStyle = 'rgba(233,236,255,0.5)';
     this.density.forEach((count, bin) => {
       const tall = (count / busiest) * (height - 20);
       pen.fillRect(x(bin * BIN_SECONDS) + 0.5, height - tall, Math.max(1, x(BIN_SECONDS) - 1), tall);

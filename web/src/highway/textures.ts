@@ -54,25 +54,25 @@ export function sparkTexture(): THREE.Texture {
   return (spark = textured(element));
 }
 
-/** A small repeatable pseudo-random number, so the wood looks the same on every visit. */
+/** A small repeatable pseudo-random number, so the floor looks the same on every visit. */
 function scatter(seed: number): number {
   const wave = Math.sin(seed * 127.1) * 43758.5453;
   return wave - Math.floor(wave);
 }
 
-/** Dark wood with grain running down the highway. */
-export function woodTexture(): THREE.Texture {
+/** A dark panel with fine lines of light running down the highway. */
+export function floorTexture(): THREE.Texture {
   const [element, pen] = canvas(256, 1024);
-  pen.fillStyle = '#2b1e15';
+  pen.fillStyle = '#0d0b1e';
   pen.fillRect(0, 0, 256, 1024);
-  for (let streak = 0; streak < 420; streak++) {
+  for (let streak = 0; streak < 260; streak++) {
     const x = scatter(streak) * 256;
-    const light = scatter(streak + 0.5) > 0.6;
-    pen.strokeStyle = light ? `rgba(120,84,54,${0.03 + scatter(streak + 0.2) * 0.06})` : `rgba(14,8,5,${0.08 + scatter(streak + 0.3) * 0.2})`;
-    pen.lineWidth = 0.6 + scatter(streak + 0.7) * 2.4;
+    const light = scatter(streak + 0.5) > 0.7;
+    pen.strokeStyle = light ? `rgba(110,96,255,${0.03 + scatter(streak + 0.2) * 0.07})` : `rgba(3,2,10,${0.1 + scatter(streak + 0.3) * 0.25})`;
+    pen.lineWidth = 0.6 + scatter(streak + 0.7) * 1.8;
     pen.beginPath();
     pen.moveTo(x, 0);
-    pen.bezierCurveTo(x + scatter(streak + 0.1) * 10 - 5, 340, x + scatter(streak + 0.9) * 10 - 5, 680, x, 1024);
+    pen.lineTo(x, 1024);
     pen.stroke();
   }
   const texture = textured(element);

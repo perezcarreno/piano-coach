@@ -7,7 +7,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { HAND_COLORS, INK } from '../theme';
 import type { Chart, Hand, Note } from '../types';
 import { KEY_LENGTH, Keyboard } from './keyboard';
-import { type KeyRange, edges, firstAtOrAfter, isBlack, keyCenter, longestNote, rangeFor } from './layout';
+import { FULL, HOME, type KeyRange, LOWEST, edges, firstAtOrAfter, isBlack, keyCenter, longestNote, rangeNear } from './layout';
 import { nameTexture, sparkTexture } from './textures';
 
 const SECONDS_AHEAD = 4.5; // how far into the song the highway shows
@@ -19,6 +19,12 @@ const KEY_RELEASE = 14; // how fast a key comes back up once its note ends
 const FLASH_SECONDS = 0.32;
 const MAX_BEATS = 24;
 const FIT = 2.1; // distance back per white key in view, on a square screen
+const STRETCH = 0.7; // how fast the view widens or narrows to the keys in use, as a share of the way each second
+const HURRY = 5; // the same, after a jump in the song or a change of setting
+const SETTLED = 0.002; // white-key widths. Closer than this, the view is where it should be
+const SOON = 1.1; // seconds. Every key played within this time is ringed, brighter as its note nears
+const SAME_MOMENT = 0.04; // notes this close together are struck together
+const RING_RISE = 10; // how fast a ring lights up or goes out
 const BACKGROUND = new THREE.Color(INK);
 
 interface BarView {
@@ -45,7 +51,8 @@ export class Highway {
   private readonly camera = new THREE.PerspectiveCamera(50, 1, 0.1, 400);
   private readonly composer: EffectComposer;
   private readonly bloom: UnrealBloomPass;
-  private readonly sun = new THREE.DirectionalLight('#fff0dc', 1.7);
+  private readonly sun = new THREE.DirectionalLight('#dfe4ff', 1.6);
+  private readonly fog = new THREE.Fog(BACKGROUND, 1, 2);
   private readonly looks: Record<Hand, HandLook>;
   private readonly barShape = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, -0.5); // stands on the floor, front face at 0
   private readonly flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
@@ -54,13 +61,20 @@ export class Highway {
   private readonly names = new Map<string, THREE.MeshBasicMaterial>();
   private readonly pool: BarView[] = [];
   private readonly observer: ResizeObserver;
-  private keyboard: Keyboard | null = null;
-  private range: KeyRange = { lo: 0, hi: 0 };
-  private width = 1; // of the keyboard, in white-key widths
+  private readonly keyboard: Keyboard;
+  private readonly span = edges(FULL); // the whole keyboard
+  private view = edges(HOME); // the stretch of it on screen
+  private goal = this.view; // where the view is heading
+  private fixed: KeyRange | null = null;
+  private hurry = true;
+  private width = 1; // of the view, in white-key widths
   private center = 0;
   private speed = 1; // white-key widths a note travels each second
-  private levels: number[] = [];
-  private hands: Hand[] = [];
+  private readonly levels: number[]; // how far down each key is
+  private readonly hands: Hand[];
+  private readonly coming: number[]; // how soon each key will be played
+  private readonly comingHands: Hand[];
+  private readonly rings: number[]; // how bright each key's ring is drawn
   private notes: Note[] = [];
   private longest = 0;
   private last = -1; // so the first frame counts as a jump and nothing flashes
@@ -72,7 +86,16 @@ export class Highway {
     host.appendChild(this.renderer.domElement);
 
     this.scene.background = BACKGROUND;
+    this.scene.fog = this.fog;
     this.light();
+    this.keyboard = new Keyboard(FULL, (this.span.right - this.span.left) * REACH * 1.2);
+    this.scene.add(this.keyboard.group);
+    const keys = FULL.hi - FULL.lo + 1;
+    this.levels = new Array<number>(keys).fill(0);
+    this.coming = new Array<number>(keys).fill(0);
+    this.rings = new Array<number>(keys).fill(0);
+    this.hands = new Array<Hand>(keys).fill('right');
+    this.comingHands = new Array<Hand>(keys).fill('right');
     this.looks = { left: this.lookFor('left'), right: this.lookFor('right') };
     for (let i = 0; i < MAX_BEATS; i++) this.beats.push(this.buildBeat());
     for (let i = 0; i < 16; i++) this.flashes.push(this.buildFlash());
@@ -92,16 +115,23 @@ export class Highway {
   setNotes(notes: Note[]): void {
     this.notes = notes;
     this.longest = longestNote(notes);
-    const range = rangeFor(notes);
-    if (range.lo !== this.range.lo || range.hi !== this.range.hi) this.setRange(range);
+  }
+
+  /** Which keys to show: one stretch of keyboard that stays put, or none to follow the keys in use. */
+  setKeys(range: KeyRange | null): void {
+    this.fixed = range;
+    this.hurry = true;
   }
 
   /** Draws the highway at a moment of the song. `seconds` is the real time since the last frame. */
   frame(time: number, seconds: number): void {
     const jumped = time < this.last || time - this.last > 0.25;
+    this.follow(time, seconds, jumped);
     this.placeBeats(time);
     this.placeNotes(time, jumped);
-    this.keyboard?.show(this.levels, this.hands);
+    const rise = 1 - Math.exp(-seconds * RING_RISE);
+    for (let key = 0; key < this.rings.length; key++) this.rings[key] += (this.coming[key] - this.rings[key]) * rise;
+    this.keyboard.show(this.levels, this.hands, this.rings, this.comingHands);
     const fade = Math.exp(-seconds * KEY_RELEASE);
     for (let key = 0; key < this.levels.length; key++) this.levels[key] *= fade;
     this.ageFlashes(seconds);
@@ -122,29 +152,29 @@ export class Highway {
   dispose(): void {
     this.observer.disconnect();
     for (const name of this.names.values()) name.map?.dispose();
-    this.keyboard?.dispose();
+    this.keyboard.dispose();
     this.scene.environment?.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }
 
-  /** Builds the keyboard for a stretch of keys and sizes everything else to it. */
-  private setRange(range: KeyRange): void {
-    if (this.keyboard) {
-      this.scene.remove(this.keyboard.group);
-      this.keyboard.dispose();
-    }
-    const { left, right } = edges(range);
-    this.range = range;
-    this.width = right - left;
-    this.center = (left + right) / 2;
-    const reach = this.width * REACH;
-    this.speed = reach / SECONDS_AHEAD;
-    this.keyboard = new Keyboard(range, reach * 1.2);
-    this.scene.add(this.keyboard.group);
-    this.scene.fog = new THREE.Fog(BACKGROUND, reach * 0.5, reach * 1.13);
-    this.levels = new Array(range.hi - range.lo + 1).fill(0);
-    this.hands = this.levels.map(() => 'right');
+  /**
+   * Moves the view toward the keys to show. The elastic keyboard widens slowly, well before wider music
+   * arrives, and narrows again once that music is behind.
+   */
+  private follow(time: number, seconds: number, jumped: boolean): void {
+    const range = this.fixed ?? rangeNear(this.notes, time, this.longest);
+    if (range) this.goal = edges(range);
+    if (jumped) this.hurry = true;
+    const first = this.last < 0;
+    const gap = Math.max(Math.abs(this.goal.left - this.view.left), Math.abs(this.goal.right - this.view.right));
+    if (gap === 0 && !first) return;
+    const pull = first || gap < SETTLED ? 1 : 1 - Math.exp(-seconds * (this.hurry ? HURRY : STRETCH));
+    this.view = {
+      left: this.view.left + (this.goal.left - this.view.left) * pull,
+      right: this.view.right + (this.goal.right - this.view.right) * pull,
+    };
+    if (pull === 1) this.hurry = false;
     this.placeCamera();
   }
 
@@ -154,7 +184,7 @@ export class Highway {
     this.scene.environment = room.fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.environmentIntensity = 0.38;
     room.dispose();
-    this.scene.add(new THREE.HemisphereLight('#ffe6c8', '#17100b', 0.55), this.sun, this.sun.target);
+    this.scene.add(new THREE.HemisphereLight('#c9d0ff', '#0b0820', 0.55), this.sun, this.sun.target);
   }
 
   private lookFor(hand: Hand): HandLook {
@@ -170,7 +200,7 @@ export class Highway {
   }
 
   private buildBeat(): THREE.Mesh {
-    const material = new THREE.MeshBasicMaterial({ color: '#8a7460', transparent: true, opacity: 0.5, depthWrite: false });
+    const material = new THREE.MeshBasicMaterial({ color: '#6f66d8', transparent: true, opacity: 0.5, depthWrite: false });
     const beat = new THREE.Mesh(this.flat, material);
     this.scene.add(beat);
     return beat;
@@ -212,6 +242,13 @@ export class Highway {
 
   /** Looks down the floor from above the player's side of the keyboard, far enough back to see every key. */
   private placeCamera(): void {
+    this.width = this.view.right - this.view.left;
+    this.center = (this.view.left + this.view.right) / 2;
+    // The highway is as long on screen whatever the width, so a note takes the same time to arrive.
+    const reach = this.width * REACH;
+    this.speed = reach / SECONDS_AHEAD;
+    this.fog.near = reach * 0.5;
+    this.fog.far = reach * 1.13;
     // The front of the keys is the widest thing on screen, so it decides how far back to stand.
     const back = Math.max(this.width * 0.9, (FIT * (this.width + 2)) / this.camera.aspect);
     const near = KEY_LENGTH + 1.4; // where the view should begin, just past the front of the keys
@@ -230,14 +267,16 @@ export class Highway {
       if (beat > time + SECONDS_AHEAD || used === MAX_BEATS) break;
       const line = this.beats[used++];
       line.visible = true;
-      line.scale.set(this.width + 1, 1, 0.06);
-      line.position.set(this.center, -0.004, -(beat - time) * this.speed);
+      line.scale.set(this.span.right - this.span.left + 1, 1, 0.06);
+      line.position.set((this.span.left + this.span.right) / 2, -0.004, -(beat - time) * this.speed);
     }
     for (let spare = used; spare < MAX_BEATS; spare++) this.beats[spare].visible = false;
   }
 
   private placeNotes(time: number, jumped: boolean): void {
     let used = 0;
+    const next: Record<Hand, number> = { left: Infinity, right: Infinity }; // when each hand plays next
+    this.coming.fill(0);
     for (let index = firstAtOrAfter(this.notes, time - this.longest - 0.001); index < this.notes.length; index++) {
       const note = this.notes[index];
       const until = note.t - time;
@@ -247,6 +286,7 @@ export class Highway {
       this.placeBar(this.pool[used] ?? this.grow(), note, until, left);
       used++;
       if (until <= 0) this.press(note);
+      else this.expect(note, until, next);
       if (!jumped && note.t > this.last && until <= 0) this.flash(note);
     }
     for (let spare = used; spare < this.pool.length; spare++) this.pool[spare].bar.visible = this.pool[spare].label.visible = false;
@@ -274,9 +314,24 @@ export class Highway {
     view.label.scale.set(size, 1, size);
   }
 
+  /**
+   * Rings the key of a note on its way, so the hand can get there first. The next notes of each hand are
+   * ringed as soon as they are on the highway, and every note is ringed shortly before it lands.
+   */
+  private expect(note: Note, until: number, next: Record<Hand, number>): void {
+    next[note.hand] = Math.min(next[note.hand], note.t);
+    const isNext = note.t - next[note.hand] <= SAME_MOMENT;
+    const nearing = until < SOON ? 0.3 + 0.7 * (1 - until / SOON) ** 2 : 0;
+    const glow = Math.max(nearing, isNext ? 0.55 + 0.45 * (1 - until / SECONDS_AHEAD) : 0);
+    const key = note.pitch - LOWEST;
+    if (glow <= this.coming[key]) return;
+    this.coming[key] = glow;
+    this.comingHands[key] = note.hand;
+  }
+
   /** A sounding note holds its key down, in the color of its hand. */
   private press(note: Note): void {
-    const key = note.pitch - this.range.lo;
+    const key = note.pitch - LOWEST;
     this.levels[key] = 1;
     this.hands[key] = note.hand;
   }

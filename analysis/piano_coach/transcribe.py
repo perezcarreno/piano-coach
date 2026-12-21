@@ -1,5 +1,8 @@
 """Turns a separated piano recording into a list of notes with start time, length, pitch and loudness."""
 
+import math
+from collections.abc import Callable
+from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import lru_cache
 from importlib import resources
@@ -26,10 +29,10 @@ class Note:
         return self.start + self.duration
 
 
-def transcribe(piano: Path) -> list[Note]:
-    """Every key press heard in the recording, in time order."""
+def transcribe(piano: Path, heard: Callable[[float], None] = lambda share: None) -> list[Note]:
+    """Every key press heard in the recording, in time order. `heard` is told how far through it the model is."""
     audio, rate = sf.read(piano, always_2d=True, dtype="float32")
-    return notes_from(_heard(audio, rate))
+    return notes_from(_heard(audio, rate, heard))
 
 
 def notes_from(events: list) -> list[Note]:
@@ -42,7 +45,7 @@ def notes_from(events: list) -> list[Note]:
     return sorted(notes, key=lambda note: (note.start, note.pitch))
 
 
-def _heard(audio: np.ndarray, rate: int) -> list:
+def _heard(audio: np.ndarray, rate: int, heard: Callable[[float], None]) -> list:
     """Runs the model on the Apple GPU, or on the CPU when the GPU run fails."""
     import torch
 
@@ -52,11 +55,32 @@ def _heard(audio: np.ndarray, rate: int) -> list:
             model = _model(device)
             if rate != model.fs:
                 audio, rate = librosa.resample(audio, orig_sr=rate, target_sr=model.fs, axis=0), model.fs
-            with torch.no_grad():
+            with torch.no_grad(), _counted(model, len(audio) / rate, heard):
                 return model.transcribe(torch.from_numpy(audio).to(device), discardSecondHalf=False)
         except Exception as failure:  # an unsupported GPU operation must not stop the song
             problem = failure
     raise RuntimeError(f"Note detection failed: {problem}")
+
+
+@contextmanager
+def _counted(model, seconds: float, heard: Callable[[float], None]):
+    """While this is open, `heard` is told how far the model is. It works through the recording a stretch at a time."""
+    stretches = max(1, math.ceil(seconds / model.segmentHopSizeInSecond) + 1)
+    done = 0
+    stretch = model.transcribeFrames
+
+    def count(*args, **kwargs):
+        nonlocal done
+        heard(min(done / stretches, 1.0))
+        done += 1
+        return stretch(*args, **kwargs)
+
+    heard(0.0)
+    model.transcribeFrames = count
+    try:
+        yield
+    finally:
+        del model.transcribeFrames  # back to the model's own
 
 
 @lru_cache(maxsize=1)

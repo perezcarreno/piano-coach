@@ -157,7 +157,7 @@ export class Timeline {
       const underC = pitch % 12 === 0;
       const underF = pitch % 12 === 5;
       if (underC || underF) {
-        pen.fillStyle = underC ? 'rgba(239,230,216,0.22)' : 'rgba(239,230,216,0.07)';
+        pen.fillStyle = underC ? 'rgba(233,236,255,0.22)' : 'rgba(233,236,255,0.07)';
         pen.fillRect(GUTTER, Math.round(top + this.rowHeight), width - GUTTER, 1);
       }
     }
@@ -171,14 +171,14 @@ export class Timeline {
     const labelEvery = this.scale >= 150 ? 1 : this.scale >= 80 ? 2 : 5;
     for (let second = first; this.x(second) < width && second <= this.chart.duration; second++) {
       const major = second % labelEvery === 0;
-      pen.fillStyle = major ? 'rgba(239,230,216,0.55)' : 'rgba(239,230,216,0.2)';
+      pen.fillStyle = major ? 'rgba(233,236,255,0.55)' : 'rgba(233,236,255,0.2)';
       pen.fillRect(this.x(second), major ? 0 : RULER - 8, 1, major ? RULER : 8);
       if (major) pen.fillText(clock(second), this.x(second) + 5, RULER / 2);
     }
     this.chart.beats.forEach((beat, index) => {
       const x = this.x(beat);
       if (x < GUTTER || x > width) return;
-      pen.fillStyle = index % 4 === 0 ? 'rgba(239,230,216,0.12)' : 'rgba(239,230,216,0.055)';
+      pen.fillStyle = index % 4 === 0 ? 'rgba(233,236,255,0.12)' : 'rgba(233,236,255,0.055)';
       pen.fillRect(x, RULER, 1, height - RULER);
     });
   }
@@ -215,14 +215,14 @@ export class Timeline {
     const blackWidth = Math.round(keysWidth * 0.58);
     pen.fillStyle = INK;
     pen.fillRect(0, 0, GUTTER, height);
-    pen.fillStyle = '#d9cfbf';
+    pen.fillStyle = '#c4c9e6';
     pen.fillRect(0, this.top(this.rows.hi), keysWidth, this.top(this.rows.lo - 1) - this.top(this.rows.hi));
     pen.textAlign = 'right';
     pen.textBaseline = 'middle';
     pen.font = '500 11px "DM Mono", monospace';
     for (let pitch = this.rows.lo; pitch <= this.rows.hi; pitch++) {
       const top = this.top(pitch);
-      pen.fillStyle = '#1d1712';
+      pen.fillStyle = '#0b0a16';
       if (isBlack(pitch)) {
         pen.fillRect(0, top, blackWidth, this.rowHeight);
         pen.fillRect(blackWidth, Math.round(top + this.rowHeight / 2), keysWidth - blackWidth, 1); // two white keys meet behind a black one

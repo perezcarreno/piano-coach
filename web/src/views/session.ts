@@ -2,9 +2,10 @@ import { api } from '../api';
 import { usableLoop } from '../audio/clock';
 import { Engine, type Track } from '../audio/engine';
 import { History } from '../chart/edits';
+import { type KeyRange, pickedRange, rangeFor, whiteKeys } from '../highway/layout';
 import { Highway } from '../highway/scene';
 import { type Settings, loadSettings, saveSettings } from '../settings';
-import { HAND_COLORS, clock } from '../theme';
+import { HAND_COLORS, clock, keyName } from '../theme';
 import type { Chart, Note } from '../types';
 import { CHEVRON_LEFT, carefulButton, el, icon } from '../ui/dom';
 import { SectionMap } from '../ui/sectionmap';
@@ -53,6 +54,10 @@ export class Session {
   private readonly busy = el('div', { class: 'busy' }, 'Loading the recording');
   private readonly speedButtons = new Map<number, HTMLButtonElement>();
   private readonly modeButtons = new Map<Mode, HTMLButtonElement>();
+  private readonly keysButtons = new Map<Settings['keys'], HTMLButtonElement>();
+  private readonly fromKey = this.keyPicker('Lowest key shown');
+  private readonly toKey = this.keyPicker('Highest key shown');
+  private readonly keysGroup = this.buildKeys();
   private readonly editTools: HTMLElement;
   private readonly revertButton: HTMLButtonElement;
   private readonly timeline: Timeline;
@@ -150,6 +155,7 @@ export class Session {
       { class: 'bar bottom' },
       el('div', { class: 'group' }, this.playButton, this.timeLabel),
       el('div', { class: 'group' }, el('span', { class: 'label' }, 'Speed'), speeds),
+      this.keysGroup,
       el(
         'div',
         { class: 'group mix' },
@@ -159,6 +165,51 @@ export class Session {
         this.slider('tones', 'Note tones', 1.5),
       ),
     );
+  }
+
+  /** The choice of which keys the highway shows: the ones in use, or one stretch picked by hand. */
+  private buildKeys(): HTMLElement {
+    const modes = el('div', { class: 'segmented' });
+    const choices: [Settings['keys'], string, string][] = [
+      ['elastic', 'Elastic', 'Shows the keys in use, and makes room before the music moves lower or higher'],
+      ['fixed', 'Fixed', 'Always shows the same keys, from one you pick to another'],
+    ];
+    for (const [keys, text, title] of choices) {
+      const button = el('button', { title, onclick: () => this.setKeys({ keys }) }, text);
+      this.keysButtons.set(keys, button);
+      modes.append(button);
+    }
+    const picked = () => this.setKeys({ keys: 'fixed', from: Number(this.fromKey.value), to: Number(this.toKey.value) });
+    this.fromKey.addEventListener('change', picked);
+    this.toKey.addEventListener('change', picked);
+    return el('div', { class: 'group keys-shown' }, el('span', { class: 'label' }, 'Keys'), modes, this.fromKey, el('span', { class: 'label to' }, 'to'), this.toKey);
+  }
+
+  private keyPicker(title: string): HTMLSelectElement {
+    return el('select', { class: 'key-pick', title, 'aria-label': title }, ...whiteKeys().map((pitch) => el('option', { value: String(pitch) }, keyName(pitch))));
+  }
+
+  /** The stretch of keyboard that stays put: the one picked, or every octave the song uses until one is. */
+  private fixedKeys(): KeyRange {
+    const whole = rangeFor(this.history.current);
+    return pickedRange(this.settings.from ?? whole.lo, this.settings.to ?? whole.hi);
+  }
+
+  private setKeys(change: Partial<Settings>): void {
+    Object.assign(this.settings, change);
+    saveSettings(this.settings);
+    this.showKeys();
+  }
+
+  private showKeys(): void {
+    const fixed = this.settings.keys === 'fixed';
+    const range = this.fixedKeys();
+    this.keysButtons.forEach((button, keys) => button.classList.toggle('on', keys === this.settings.keys));
+    this.fromKey.value = String(range.lo);
+    this.toKey.value = String(range.hi);
+    this.fromKey.disabled = this.toKey.disabled = !fixed;
+    this.keysGroup.classList.toggle('picking', fixed);
+    this.highway?.setKeys(fixed ? range : null);
   }
 
   private slider(track: Track, text: string, most: number): HTMLElement {
@@ -207,6 +258,7 @@ export class Session {
     this.modeButtons.forEach((button, each) => button.classList.toggle('on', each === mode));
     history.replaceState(null, '', mode === 'edit' ? `#/song/${this.songId}/edit` : `#/song/${this.songId}`);
     this.revertButton.hidden = !this.chart.edited;
+    this.keysGroup.hidden = mode !== 'play';
     if (mode !== 'play') return;
     if (!this.highway) {
       this.highway = new Highway(this.highwayHost, this.chart);
@@ -214,6 +266,7 @@ export class Session {
     }
     if (this.highwayStale) this.highway.setNotes(this.history.current);
     this.highwayStale = false;
+    this.showKeys();
   }
 
   private async loadSpeed(speed: number): Promise<void> {

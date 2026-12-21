@@ -29,8 +29,10 @@ def app(tmp_path, monkeypatch):
     monkeypatch.setattr(server, "SONGS", tmp_path / "songs")
     gate = threading.Event()
 
-    def fake_analyze(song, title, report):
-        report("Finding the notes")
+    def fake_analyze(song, title, progress):
+        progress.plan(["Finding the notes", "Finding the beat"])
+        progress.song_lasts(100.0)
+        progress.start("Finding the notes")
         gate.wait(5)
         if "broken" in song.name:
             raise RuntimeError("could not read it")
@@ -154,3 +156,15 @@ def test_the_page_is_checked_for_a_newer_build_on_every_visit(tmp_path):
     (web / "index.html").write_text("<html></html>")
     client = TestClient(server.create_app(Analysis(lambda *_, **__: None), web=web))
     assert client.get("/").headers["cache-control"] == "no-cache"
+
+
+def test_working_song_reports_its_step_and_how_long_is_left(app):
+    upload(app, "Night Drive.mp3")
+    for _ in range(200):
+        job = app.get("/api/songs").json()["working"][0]
+        if job["state"] == "working" and job["step"]:
+            break
+    assert (job["stage"], job["step"], job["steps"]) == ("Finding the notes", 1, 2)
+    assert job["remaining"] > 0 and 0 <= job["progress"] < 1 and not job["slow"]
+    app.gate.set()
+    app.analysis.wait()

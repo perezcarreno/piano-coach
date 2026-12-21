@@ -1,11 +1,11 @@
 import type { Hand } from './types';
 
-/** One color per hand: steel for the left, copper for the right. The cool color goes with the low notes. */
-export const HAND_COLORS: Record<Hand, string> = { left: '#8fb0f5', right: '#ee7440' };
+/** One neon color per hand: cyan for the left, magenta for the right. The cool color goes with the low notes. */
+export const HAND_COLORS: Record<Hand, string> = { left: '#1fd9ff', right: '#ff2bc2' };
 
-export const INK = '#100d0b';
-export const PAPER = '#efe6d8';
-export const BRASS = '#e9b872';
+export const INK = '#07060e';
+export const PAPER = '#e9ecff';
+export const VOLT = '#fcee0a';
 
 const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 

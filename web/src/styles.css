@@ -1,24 +1,24 @@
 :root {
   color-scheme: dark;
 
-  /* surfaces, darkest first */
-  --ink: #100d0b;
-  --coal: #17130f;
-  --soot: #211a15;
-  --raised: #32281f;
+  /* surfaces, darkest first: night sky with a little violet in it */
+  --ink: #07060e;
+  --coal: #0c0a18;
+  --soot: #141227;
+  --raised: #211e40;
 
   /* lines: dividers between regions, and the outline of a control */
-  --line: #3a2e25;
-  --edge: #6b5a4b;
+  --line: #2a2752;
+  --edge: #5a55a8;
 
   /* text */
-  --paper: #efe6d8;
-  --dust: #b3a495;
+  --paper: #e9ecff;
+  --dust: #9d9fc9;
 
-  /* brass marks the main action and a loop that is on; ember marks trouble */
-  --brass: #e9b872;
-  --brass-bright: #f4cd91;
-  --ember: #ee7440;
+  /* volt marks the main action and a loop that is on; alarm marks trouble */
+  --volt: #fcee0a;
+  --volt-bright: #fff86b;
+  --alarm: #ff4d6d;
 
   --font: 'Instrument Sans Variable', 'Helvetica Neue', Helvetica, Arial, sans-serif;
 
@@ -59,12 +59,12 @@ body {
   color: var(--paper);
   font: 400 var(--text-body) / 1.5 var(--font);
   -webkit-font-smoothing: antialiased;
-  accent-color: var(--brass);
-  caret-color: var(--brass);
+  accent-color: var(--volt);
+  caret-color: var(--volt);
 }
 
 ::selection {
-  background: color-mix(in srgb, var(--brass) 40%, var(--ink));
+  background: color-mix(in srgb, var(--volt) 40%, var(--ink));
   color: var(--paper);
 }
 
@@ -91,7 +91,7 @@ button {
 }
 
 :focus-visible {
-  outline: 2px solid var(--brass);
+  outline: 2px solid var(--volt);
   outline-offset: 2px;
 }
 
@@ -136,13 +136,13 @@ button {
 
 .primary {
   padding: 0 var(--s4);
-  background: var(--brass);
+  background: var(--volt);
   color: var(--ink);
   font-weight: 600;
 }
 
 .primary:hover {
-  background: var(--brass-bright);
+  background: var(--volt-bright);
 }
 
 .quiet {
@@ -156,11 +156,11 @@ button {
 
 .quiet.danger:hover,
 .quiet.sure {
-  color: var(--ember);
+  color: var(--alarm);
 }
 
 .quiet.sure {
-  border-color: var(--ember);
+  border-color: var(--alarm);
 }
 
 .opening {
@@ -169,7 +169,7 @@ button {
 }
 
 .opening a {
-  color: var(--brass);
+  color: var(--volt);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -209,7 +209,7 @@ button {
 
 .notice {
   margin-bottom: var(--s4);
-  color: var(--ember);
+  color: var(--alarm);
 }
 
 .songs {
@@ -241,7 +241,7 @@ button {
 }
 
 a.song-main:hover h2 {
-  color: var(--brass);
+  color: var(--volt);
 }
 
 .meta {
@@ -259,7 +259,7 @@ a.song-main:hover h2 {
 }
 
 .song.failed .meta {
-  color: var(--ember);
+  color: var(--alarm);
 }
 
 .song-actions {
@@ -273,21 +273,54 @@ a.song-main:hover h2 {
   padding: 0 var(--s4);
 }
 
+.doing .step,
+.doing .share {
+  color: var(--paper);
+  font-weight: 500;
+}
+
+.doing .stage-name {
+  color: var(--paper);
+}
+
+.doing .left {
+  margin-left: auto;
+}
+
 .progress {
   position: relative;
-  height: 2px;
+  height: 4px;
   margin-top: var(--s3);
   overflow: hidden;
+  border-radius: 2px;
   background: var(--line);
 }
 
-.progress::after {
+/* The filled part glides to each new reading, and a light runs along it so it never looks stuck. */
+.progress .fill {
+  position: relative;
+  width: 0;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--volt);
+  transition: width 1s linear;
+}
+
+.progress .fill::after {
   content: '';
   position: absolute;
   inset: 0;
-  width: 30%;
-  background: var(--brass);
-  animation: sweep 1.4s ease-in-out infinite;
+  background: linear-gradient(90deg, transparent, var(--volt-bright) 50%, transparent);
+  opacity: 0.9;
+  animation: sweep 1.6s ease-in-out infinite;
+}
+
+/* A song waiting for its turn has nothing to fill yet, so the light runs along the empty bar. */
+.song.waiting .progress .fill {
+  width: 100% !important;
+  background: transparent;
+  transition: none;
 }
 
 @keyframes sweep {
@@ -295,15 +328,18 @@ a.song-main:hover h2 {
     transform: translateX(-100%);
   }
   to {
-    transform: translateX(340%);
+    transform: translateX(100%);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .progress::after {
-    width: 100%;
-    opacity: 0.5;
+  .progress .fill {
+    transition: none;
+  }
+
+  .progress .fill::after {
     animation: none;
+    opacity: 0;
   }
 }
 
@@ -334,7 +370,7 @@ a.song-main:hover h2 {
   z-index: 10;
   display: grid;
   place-items: center;
-  border: 2px dashed var(--brass);
+  border: 2px dashed var(--volt);
   border-radius: var(--s3);
   background: color-mix(in srgb, var(--ink) 88%, transparent);
   font-size: var(--text-row);
@@ -501,7 +537,7 @@ a.song-main:hover h2 {
 }
 
 .loop.on {
-  background: color-mix(in srgb, var(--brass) 16%, var(--coal));
+  background: color-mix(in srgb, var(--volt) 16%, var(--coal));
 }
 
 .loop-state {
@@ -529,7 +565,7 @@ a.song-main:hover h2 {
 
 .loop-text strong {
   overflow: hidden;
-  color: var(--brass);
+  color: var(--volt);
   font-size: var(--text-control);
   font-weight: 600;
   text-overflow: ellipsis;
@@ -552,7 +588,7 @@ a.song-main:hover h2 {
 
 .map.picking {
   cursor: crosshair;
-  outline: 2px solid var(--brass);
+  outline: 2px solid var(--volt);
   outline-offset: -2px;
 }
 
@@ -572,7 +608,7 @@ a.song-main:hover h2 {
   position: relative;
   flex: 1;
   min-height: 0;
-  background: radial-gradient(120% 90% at 50% 100%, #1b1510 0%, var(--ink) 70%);
+  background: radial-gradient(120% 90% at 50% 100%, #15123a 0%, var(--ink) 70%);
 }
 
 .highway,
@@ -589,7 +625,7 @@ a.song-main:hover h2 {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: radial-gradient(90% 80% at 50% 62%, transparent 55%, rgba(8, 6, 5, 0.75) 100%);
+  background: radial-gradient(90% 80% at 50% 62%, transparent 55%, rgba(4, 3, 10, 0.75) 100%);
 }
 
 .stage[data-mode='play'] .timeline,
@@ -717,4 +753,32 @@ input[type='range'] {
   .mix {
     margin-left: 0;
   }
+}
+
+/* Which keys the highway shows */
+
+.key-pick {
+  height: var(--control);
+  padding: 0 var(--s2);
+  background: var(--soot);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  color: var(--paper);
+  font: 500 var(--text-control) / 1 var(--font);
+  font-variant-numeric: tabular-nums;
+}
+
+.key-pick:focus-visible {
+  outline: 2px solid var(--volt);
+  outline-offset: 1px;
+}
+
+/* The two ends only matter for a keyboard that stays put */
+.keys-shown:not(.picking) .key-pick,
+.keys-shown:not(.picking) .to {
+  display: none;
+}
+
+.keys-shown[hidden] {
+  display: none;
 }
